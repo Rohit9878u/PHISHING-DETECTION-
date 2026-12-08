@@ -101,22 +101,12 @@ def run_all_tests():
     res = client.post('/scan-url', json={'url': ''})
     assert_test(res.status_code == 400, "AJAX /scan-url with empty URL returns 400")
 
-    # --- TEST 3h: POST /scan-email (local email phishing screening) ---
-    res_email_empty = client.post('/scan-email', json={'body': ''})
-    assert_test(res_email_empty.status_code == 400,
-                "POST /scan-email with empty message returns 400")
-
-    res_email_phish = client.post('/scan-email', json={
-        'body': 'Your account is suspended. Verify your password and OTP immediately at https://paypa1-login.xyz'
-    })
-    email_data = res_email_phish.get_json()
-    assert_test(res_email_phish.status_code == 200 and email_data.get('status') == 'success',
-                "POST /scan-email accepts a pasted email message")
-    assert_test(email_data.get('risk_score', 0) >= 35 and email_data.get('verdict') in {'suspicious', 'fake'},
-                "Suspicious message is flagged by email screening")
-    assert_test(email_data.get('analysis_method') in {'rules_only', 'dataset_model_and_rules'},
-                "Email scan reports which local analysis methods were used")
-
+    # --- TEST 3h: POST /scan-email is a placeholder (coming soon) ---
+    res_email = client.post('/scan-email', json={'body': 'test message'})
+    email_data = res_email.get_json()
+    assert_test(res_email.status_code == 503 and email_data.get('status') == 'coming_soon',
+                "POST /scan-email returns coming-soon notice")
+    
     # --- TEST 4: POST /scan-qr (QR Scanner) ---
     def make_qr_bytes(content, img_format='PNG'):
         qr = qrcode.QRCode(box_size=10, border=4)
