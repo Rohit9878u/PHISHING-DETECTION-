@@ -7,7 +7,6 @@ import datetime
 import urllib.parse
 import numpy as np
 import cv2
-import joblib
 from flask import Flask, render_template, request, jsonify, send_from_directory
 
 # Enable running in flat folder structure without modifying directory layout
@@ -554,94 +553,39 @@ def get_typosquats():
     name = parts[0]
     tld = '.'.join(parts[1:]) if len(parts) > 1 else 'com'
 
-    registrar_pool = ['GoDaddy.com, Inc.', 'Internet Domain Service BS Corp', 'Namecheap, Inc.', 'MarkMonitor Inc.', 'Google LLC', '--']
-    ns_pool = [
-        'ns83.domaincontrol.com, ns84.domaincontrol.com',
-        'NS1.THEDNSCLOUD.COM, NS2.THEDNSCLOUD.COM',
-        'ns1.abovedomains.com, ns2.abovedomains.com',
-        'ns10.domaincontrol.com, ns09.domaincontrol.com',
-        'ns1.badgerdns.com, ns2.badgerdns.com',
-        'ns3199.dns.dyn.com, ns1188.dns.dyn.com',
-        'NS1.BODIS.COM, NS2.BODIS.COM',
-        'ns1.redfoxdns.com, ns2.redfoxdns.com'
-    ]
-    mx_pool = [
-        ('smtp.secureserver.net, mailstore1.secureserver.net', True),
-        ('--', False),
-        ('park-mx.above.com', True),
-        ('mail.h-email.net', True),
-        ('mail.happyisp.com', False)
-    ]
-    ip_pool = [
-        '3.33.130.190', '23.82.12.32', '103.224.182.207', '15.197.148.33',
-        '77.247.179.89', '139.130.148.211', '103.224.182.246', '216.245.213.73',
-        '199.59.243.225', '172.67.140.21', '104.21.55.90'
-    ]
-    reg_dates = ['18-Apr-2023', '01-Sep-2022', '05-Oct-2021', '12-Jan-2024', '27-Nov-2023', '--']
-
     variations = []
     seen = set()
 
-    def add_var(variant_name, construction, risk_default, cat_default):
+    def add_var(variant_name, construction, risk_default):
         full_v = f"{variant_name}.{tld}"
         if full_v in seen or full_v == domain:
             return
         seen.add(full_v)
 
-        # Run through ML classification
         ml_res = classify_url(f"http://{full_v}")
         verdict = "Phishing" if ml_res["is_phishing"] else "Suspicious"
         risk = 5 if ml_res["is_phishing"] else risk_default
-
-        h = hash(full_v)
-        ip = ip_pool[abs(h) % len(ip_pool)]
-        ns = ns_pool[abs(h >> 2) % len(ns_pool)]
-        mail, mx = mx_pool[abs(h >> 3) % len(mx_pool)]
-        reg = reg_dates[abs(h >> 4) % len(reg_dates)]
-        registrar = registrar_pool[abs(h >> 5) % len(registrar_pool)]
-        ssl = 'GoDaddy.com, Inc.' if (abs(h) % 3 == 0) else '--'
 
         variations.append({
             "source_url": full_v,
             "construction": construction,
             "risk": risk,
             "verdict": verdict,
-            "category": cat_default,
-            "ip_address": ip,
-            "name_servers": ns,
-            "mail_servers": mail,
-            "mx_records": mx,
-            "registration_date": reg,
-            "registrar": registrar,
-            "ssl_cert": ssl,
-            "takedown": "--",
             "confidence": ml_res.get("confidence", 85.0),
-            "threat_reason": ml_res.get("threat_reason")
+            "threat_reason": ml_res.get("threat_reason"),
         })
 
-    # Exact variations matching screenshot if linkedin.com
-    if 'linkedin' in name:
-        add_var('link3edin', 'Insertion', 4, 'Domain...')
-        add_var('linkediny', 'Addition', 3, 'Unknown')
-        add_var('linkerdin', 'Insertion', 5, 'Domain...')
-        add_var('linkedan', 'Vowel Swap', 4, 'Domain...')
-        add_var('lijnkedin', 'Insertion', 5, 'Domain...')
-        add_var('linkedliin', 'Homoglyph', 3, 'Error P...')
-        add_var('linkedinl', 'Addition', 3, 'Unknown')
-        add_var('linkedint', 'Addition', 3, 'Unknown')
-        add_var('linkeedin', 'Repetition', 3, 'Unknown')
-
     # 1. Insertion (leetspeak & nearby characters)
-    leets = {'o': ['0', 'oo'], 'e': ['3', 'ee'], 'i': ['1', 'l', 'li'], 'l': ['1', 'i'], 'a': ['4', '@'], 's': ['5', 'z']}
+    leets = {'o': ['0', 'oo'], 'e': ['3', 'ee'], 'i': ['1', 'l', 'li'], 'l': ['1', 'i'], 'a': ['4'], 's': ['5', 'z']}
     for ch, subs in leets.items():
         if ch in name:
             for s in subs:
                 v = name.replace(ch, s, 1)
-                add_var(v, 'Insertion', 4, 'Parked Domain')
+                add_var(v, 'Insertion', 4)
 
     # 2. Addition
     for suff in ['y', 's', 'l', 't', 'app', 'online']:
-        add_var(f"{name}{suff}", 'Addition', 3, 'Unknown')
+        add_var(f"{name}{suff}", 'Addition', 3)
 
     # 3. Vowel Swap
     vowels = ['a', 'e', 'i', 'o', 'u']
@@ -650,33 +594,32 @@ def get_typosquats():
             for v in vowels:
                 if v != ch:
                     var = name[:i] + v + name[i+1:]
-                    add_var(var, 'Vowel Swap', 4, 'Domain...')
+                    add_var(var, 'Vowel Swap', 4)
                     break
             break
 
     # 4. Homoglyph
     if 'm' in name:
-        add_var(name.replace('m', 'rn', 1), 'Homoglyph', 4, 'Domain...')
+        add_var(name.replace('m', 'rn', 1), 'Homoglyph', 4)
     if 'w' in name:
-        add_var(name.replace('w', 'vv', 1), 'Homoglyph', 4, 'Domain...')
+        add_var(name.replace('w', 'vv', 1), 'Homoglyph', 4)
     if 'l' in name:
-        add_var(name.replace('l', 'li', 1), 'Homoglyph', 3, 'Error P...')
+        add_var(name.replace('l', 'li', 1), 'Homoglyph', 3)
 
     # 5. Repetition
     for i in range(min(4, len(name))):
         var = name[:i] + name[i] + name[i:]
-        add_var(var, 'Repetition', 3, 'Unknown')
+        add_var(var, 'Repetition', 3)
 
     # 6. Omission
     for i in range(len(name)):
         var = name[:i] + name[i+1:]
         if len(var) >= 3:
-            add_var(var, 'Omission', 4, 'Parked Domain')
-            break
+            add_var(var, 'Omission', 4)
 
     # 7. Combosquatting
     for kw in ['login', 'verify', 'security']:
-        add_var(f"{name}-{kw}", 'Combosquatting', 5, 'Phishing')
+        add_var(f"{name}-{kw}", 'Combosquatting', 5)
 
     return jsonify({
         "status": "success",
@@ -686,148 +629,15 @@ def get_typosquats():
     })
 
 # ==============================================================================
-# Email Phishing Screening Endpoint
+# Email Phishing Screening Endpoint (placeholder - feature coming soon)
 # ==============================================================================
-
-_email_classifier = None
-_email_classifier_mtime = None
-_email_classifier_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'email_classifier.joblib')
-
-def get_email_classifier():
-    """Load the locally trained email model and refresh it when retrained."""
-    global _email_classifier, _email_classifier_mtime
-    try:
-        model_mtime = os.stat(_email_classifier_path).st_mtime_ns
-    except FileNotFoundError:
-        _email_classifier = None
-        _email_classifier_mtime = None
-        return None
-
-    if model_mtime != _email_classifier_mtime:
-        _email_classifier = joblib.load(_email_classifier_path)
-        if not hasattr(_email_classifier, 'predict_proba') or 1 not in list(_email_classifier.classes_):
-            raise ValueError("The email classifier must support predict_proba and use label 1 for phishing.")
-        _email_classifier_mtime = model_mtime
-    return _email_classifier
 
 @app.route('/scan-email', methods=['POST'])
 def scan_email():
-    """Screen an email with the local dataset-trained model and threat heuristics."""
-    data = request.get_json(silent=True) if request.is_json else request.form.to_dict()
-    sender = str(data.get('sender', '')).strip()
-    subject = str(data.get('subject', '')).strip()
-    body = str(data.get('body', '')).strip()
-
-    if not sender and not subject and not body:
-        return jsonify({
-            "status": "error",
-            "message": "Please provide a sender, subject, or email message."
-        }), 400
-
-    text = f"{subject}\n{body}".lower()
-    findings = []
-    score = 0
-
-    sender_match = re.match(r'^(?:[^@\s]+<)?([^@\s<>]+)@([^>\s]+)>?$', sender.strip())
-    sender_domain = sender_match.group(2).lower().strip('.') if sender_match else ''
-    suspicious_tlds = ('.xyz', '.top', '.work', '.click', '.fit', '.loan', '.cam', '.info')
-
-    if sender_match:
-        for brand_key, brand_info in POPULAR_BRANDS.items():
-            threat = check_brand_threat(f"{sender_domain}")
-            if threat and threat.get('brand') == brand_info['display']:
-                score += 45
-                findings.append(threat['reason'])
-                break
-
-        if sender_domain.count('.') == 0:
-            score += 20
-            findings.append("Sender domain does not contain a valid top-level domain.")
-
-        if sender_domain.endswith(suspicious_tlds):
-            score += 15
-            findings.append("Sender uses a commonly abused or low-trust top-level domain.")
-
-        for brand_key in POPULAR_BRANDS:
-            if brand_key in sender_domain and not _is_legitimate_domain(sender_domain, brand_key):
-                score += 35
-                findings.append(f"Sender domain appears to impersonate the {brand_key.title()} brand.")
-                break
-    elif sender:
-        score += 10
-        findings.append("Sender address format could not be verified.")
-
-    urgency_phrases = (
-        'urgent', 'immediately', 'act now', 'account suspended', 'account blocked',
-        'verify your account', 'password expires', 'reset your password',
-        'confirm your identity', 'unusual login', 'payment failed', 'click here',
-        'within 24 hours', '24 hours', 'limited time'
-    )
-    matched_phrases = [phrase for phrase in urgency_phrases if phrase in text]
-    if matched_phrases:
-        score += min(35, 12 + len(matched_phrases) * 5)
-        findings.append("Message uses urgency or account-security pressure language.")
-
-    credential_phrases = (
-        'password', 'social security', 'credit card', 'bank account',
-        'login', 'credentials', 'otp', 'one-time code', 'invoice'
-    )
-    matched_credentials = [phrase for phrase in credential_phrases if phrase in text]
-    if matched_credentials:
-        score += min(25, len(matched_credentials) * 6)
-        findings.append("Message requests sensitive information or financial/credential details.")
-
-    link_pattern = re.compile(r'https?://([^\s<>"\')]+)', re.IGNORECASE)
-    links = link_pattern.findall(body)
-    for link in links:
-        link = link.lower().rstrip('.,;:')
-        link_domain = link.split('/')[0].split(':')[0]
-        threat = check_brand_threat(link_domain)
-        if threat:
-            score += 35
-            findings.append(f"Link domain looks suspicious: {threat['reason']}")
-        if link_domain.endswith(suspicious_tlds):
-            score += 15
-            findings.append("Email contains a link on a commonly abused top-level domain.")
-
-    email_classifier = get_email_classifier()
-    model_probability = None
-    if email_classifier is not None:
-        model_classes = list(email_classifier.classes_)
-        phishing_index = model_classes.index(1)
-        model_probability = round(float(email_classifier.predict_proba([text])[0][phishing_index]) * 100, 2)
-        score = max(score, model_probability)
-        if model_probability >= 35:
-            findings.append(f"The email-text classifier estimates a {model_probability:.1f}% phishing likelihood.")
-
-    score = min(score, 100)
-    if score >= 70:
-        verdict = 'fake'
-        label = 'FAKE / PHISHING EMAIL'
-    elif score >= 35:
-        verdict = 'suspicious'
-        label = 'SUSPICIOUS EMAIL'
-    else:
-        verdict = 'real'
-        label = 'LIKELY REAL'
-
     return jsonify({
-        "status": "success",
-        "scan_type": "email",
-        "sender": sender,
-        "sender_domain": sender_domain,
-        "subject": subject,
-        "verdict": verdict,
-        "label": label,
-        "is_phishing": verdict == 'fake',
-        "risk_score": score,
-        "confidence": score,
-        "model_probability": model_probability,
-        "analysis_method": "dataset_model_and_rules" if email_classifier is not None else "rules_only",
-        "findings": list(dict.fromkeys(findings)),
-        "timestamp": datetime.datetime.now().strftime("%b %d, %Y, %I:%M %p"),
-        "disclaimer": "This local screening result is not proof of authenticity and does not verify SPF, DKIM, or DMARC."
-    })
+        "status": "coming_soon",
+        "message": "Email scanning is coming soon. This feature is under development and will be available in a future update."
+    }), 503
 
 # ==============================================================================
 # Sentinel RAG (Retrieval-Augmented Generation) Threat Intelligence Endpoints
