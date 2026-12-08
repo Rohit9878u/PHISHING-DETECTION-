@@ -393,23 +393,6 @@
                     <td>
                         <span class="verdict-badge ${verdictClass}">${verdictLabel}</span>
                     </td>
-                    <td>${escapeHtml(row.category || 'Unknown')}</td>
-                    <td>
-                        <a href="javascript:void(0)" class="ip-link">${escapeHtml(row.ip_address || '127.0.0.1')}</a>
-                    </td>
-                    <td class="cell-truncate" title="${escapeHtml(row.name_servers || '--')}">
-                        ${escapeHtml(row.name_servers || '--')}
-                    </td>
-                    <td class="cell-truncate" title="${escapeHtml(row.mail_servers || '--')}">
-                        ${escapeHtml(row.mail_servers || '--')}
-                    </td>
-                    <td>${row.mx_records ? 'True' : 'False'}</td>
-                    <td>${escapeHtml(row.registration_date || '--')}</td>
-                    <td class="cell-truncate" title="${escapeHtml(row.registrar || '--')}">
-                        ${escapeHtml(row.registrar || '--')}
-                    </td>
-                    <td>${escapeHtml(row.ssl_cert || '--')}</td>
-                    <td class="cell-muted">${escapeHtml(row.takedown || '--')}</td>
                 </tr>
             `;
         });
@@ -446,22 +429,6 @@
                 <span class="modal-label">Model Confidence:</span>
                 <span class="modal-val">${item.confidence}%</span>
             </div>
-            <div class="modal-row">
-                <span class="modal-label">Category:</span>
-                <span class="modal-val">${escapeHtml(item.category)}</span>
-            </div>
-            <div class="modal-row">
-                <span class="modal-label">IP Address:</span>
-                <span class="modal-val">${escapeHtml(item.ip_address)}</span>
-            </div>
-            <div class="modal-row">
-                <span class="modal-label">Name Servers:</span>
-                <span class="modal-val" style="font-size: 0.8rem;">${escapeHtml(item.name_servers)}</span>
-            </div>
-            <div class="modal-row">
-                <span class="modal-label">Registrar:</span>
-                <span class="modal-val">${escapeHtml(item.registrar)}</span>
-            </div>
             ${item.threat_reason ? `
                 <div style="margin-top: 16px; padding: 12px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; font-size: 0.85rem; color: #991B1B;">
                     <strong>Threat Intel Alert:</strong> ${escapeHtml(item.threat_reason)}
@@ -480,7 +447,7 @@
             return;
         }
 
-        const headers = ['Source URL', 'Construction', 'Risk', 'Live Scan Verdict', 'Category', 'IP Address', 'Name Servers', 'Mail Servers', 'MX Records', 'Registration Date', 'Registrar', 'SSL Certificate'];
+        const headers = ['Source URL', 'Construction', 'Risk', 'Live Scan Verdict', 'Confidence'];
         const csvRows = [headers.join(',')];
 
         currentTyposquats.forEach(item => {
@@ -489,14 +456,7 @@
                 `"${item.construction}"`,
                 item.risk,
                 `"${item.verdict}"`,
-                `"${item.category}"`,
-                `"${item.ip_address}"`,
-                `"${(item.name_servers || '').replace(/"/g, '""')}"`,
-                `"${(item.mail_servers || '').replace(/"/g, '""')}"`,
-                item.mx_records,
-                `"${item.registration_date}"`,
-                `"${(item.registrar || '').replace(/"/g, '""')}"`,
-                `"${item.ssl_cert}"`
+                item.confidence
             ];
             csvRows.push(row.join(','));
         });
